@@ -258,7 +258,10 @@ function dataURLToBlob(dataURL) {
 }
 
 // Exporta todas as tabelas, incluindo as fotos.
-export async function exportBackup() {
+
+export async function exportBackup(options = {}) {
+  const { incluirFotos = true } = options;
+
   const data = {
     version: VERSION,
     exportadoEm: new Date().toISOString(),
@@ -266,6 +269,11 @@ export async function exportBackup() {
   };
 
   for (const store of STORES) {
+    // Permite excluir as fotos do backup online.
+    if (!incluirFotos && store === 'fotosServicosExecutados') {
+      continue;
+    }
+
     const records = await all(store);
 
     if (store === 'fotosServicosExecutados') {
@@ -283,6 +291,7 @@ export async function exportBackup() {
 
   return data;
 }
+
 
 // Importa backups antigos e novos.
 export async function importBackup(data, options = {}) {
@@ -359,6 +368,14 @@ export async function importBackup(data, options = {}) {
     const tx = database.transaction(STORES, 'readwrite');
 
     for (const store of STORES) {
+      // Preserva as fotos locais ao restaurar do Google Drive.
+      if (
+        options.preservarFotos === true &&
+        store === 'fotosServicosExecutados'
+      ) {
+        continue;
+      }
+
       const objectStore = tx.objectStore(store);
 
       objectStore.clear();

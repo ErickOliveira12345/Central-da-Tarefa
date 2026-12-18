@@ -37,8 +37,8 @@ const links = [
   ['/planilhas', 'Planilhas', Table2],
   ['/relatorios', 'Relatórios', ChartNoAxesCombined],
   ['/lembretes', 'Lembretes', Bell],
-  ['/backup', 'Backup', DatabaseBackup],
-  ['/servicos-executados', 'Serviços Executados', ClipboardCheck]
+  ['/servicos-executados', 'Serviços Executados', ClipboardCheck],
+  ['/backup', 'Backup', DatabaseBackup]
 ];
 
 function normalizarStatus(status) {

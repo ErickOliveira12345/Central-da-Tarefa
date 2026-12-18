@@ -6,6 +6,8 @@ import React, {
   useState
 } from 'react';
 
+import { iniciarBackupAutomatico } from '../services/backupAutomatico';
+
 import * as db from '../db/indexedDB';
 
 // Contexto global para compartilhar os dados entre os módulos.
@@ -66,9 +68,15 @@ export function DataProvider({ children }) {
     }
   }
 
-  // Carrega os dados quando o componente é montado.
+  // Carrega os dados e inicia o observador do backup automático.
   useEffect(() => {
     refresh();
+
+    const pararBackup = iniciarBackupAutomatico();
+
+    return () => {
+      pararBackup();
+    };
   }, []);
 
   // Salva um registro e atualiza os dados do contexto.

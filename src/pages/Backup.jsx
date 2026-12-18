@@ -1,52 +1,220 @@
 
+import React, { useEffect, useState } from 'react';
 
-import React, { useState } from 'react';
 import {
   exportBackup,
   importBackup
 } from '../db/indexedDB';
+
 import { useData } from '../context/DataContext';
 import { Capacitor } from '@capacitor/core';
-import { autorizarGoogleDrive } from '../services/googleDrive';
+
+import {
+  ativarBackupAutomatico,
+  desativarBackupAutomatico,
+  pausarBackupAutomatico,
+  retomarBackupAutomatico
+} from '../services/backupAutomatico';
+
+const CHAVE_ATIVO =
+  'central-da-tarefa:backup-automatico-ativo';
+
+const CHAVE_ULTIMO_BACKUP =
+  'central-da-tarefa:ultimo-backup';
 
 export default function Backup() {
   const [message, setMessage] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [restaurandoDrive, setRestaurandoDrive] = useState(false);
+
+  const [automaticoAtivo, setAutomaticoAtivo] = useState(
+    () => localStorage.getItem(CHAVE_ATIVO) === 'true'
+  );
+
+  const [status, setStatus] = useState(() => {
+    const ativo = localStorage.getItem(CHAVE_ATIVO) === 'true';
+
+    const pendente =
+      localStorage.getItem(
+        'central-da-tarefa:backup-automatico-pendente'
+      ) === 'true';
+
+    if (!ativo) return 'desativado';
+
+    return pendente ? 'pendente' : 'sincronizado';
+  });
+
+  const [ultimoBackup, setUltimoBackup] = useState(
+    () => localStorage.getItem(CHAVE_ULTIMO_BACKUP)
+  );
 
   const { refresh } = useData();
 
-  // Testar a autorização do Google Drive.
+  // Acompanha as atualizações do serviço de backup.
+  useEffect(() => {
+    function atualizarStatus(event) {
+      const dados = event.detail;
+
+      setStatus(dados.status);
+      setUltimoBackup(dados.ultimoBackup);
+    }
+
+    window.addEventListener(
+      'central-da-tarefa:backup-status',
+      atualizarStatus
+    );
+
+    return () => {
+      window.removeEventListener(
+        'central-da-tarefa:backup-status',
+        atualizarStatus
+      );
+    };
+  }, []);
+
+  // Ativa ou desativa o backup automático.
+  function alterarBackupAutomatico() {
+    if (!Capacitor.isNativePlatform()) {
+      setMessage(
+        'O backup automático está disponível no aplicativo Android.'
+      );
+      return;
+    }
+
+    if (automaticoAtivo) {
+      desativarBackupAutomatico();
+      setAutomaticoAtivo(false);
+      setStatus('desativado');
+
+      setMessage('Backup automático desativado.');
+    } else {
+      ativarBackupAutomatico();
+      setAutomaticoAtivo(true);
+      setStatus('pendente');
+
+      setMessage(
+        'Backup automático ativado. A primeira cópia será enviada em instantes.'
+      );
+    }
+  }
+
+  // Faz backup manual no Google Drive.
   async function connectGoogleDrive() {
     if (!Capacitor.isNativePlatform()) {
       setMessage(
-        'A autorização do Google Drive está disponível no aplicativo Android.'
+        'O backup no Google Drive está disponível no aplicativo Android.'
       );
       return;
     }
 
     try {
       setAuthLoading(true);
-      setMessage('');
+      setMessage('Conectando ao Google Drive...');
 
       const accessToken = await autorizarGoogleDrive();
 
-      if (!accessToken) {
-        throw new Error('Não foi possível obter o token do Google.');
-      }
+      setMessage('Preparando os dados para o backup...');
+
+      const dados = await exportBackup({
+        incluirFotos: false
+      });
+
+      setMessage('Enviando backup para o Google Drive...');
+
+      const resultado = await salvarBackupGoogleDrive(
+        accessToken,
+        dados
+      );
+
+      const dataBackup = new Date().toISOString();
+
+      localStorage.setItem(
+        CHAVE_ULTIMO_BACKUP,
+        dataBackup
+      );
+
+      setUltimoBackup(dataBackup);
 
       setMessage(
-        'Autorização Google concedida! Nenhum arquivo foi enviado ainda.'
+        resultado.criado
+          ? 'Backup criado com sucesso no Google Drive!'
+          : 'Backup atualizado com sucesso no Google Drive!'
       );
+
+      if (!automaticoAtivo) {
+        setStatus('sincronizado');
+      }
+
     } catch (error) {
       setMessage(
-        'Não foi possível autorizar: ' + error.message
+        'Não foi possível realizar o backup: ' + error.message
       );
     } finally {
       setAuthLoading(false);
     }
   }
 
-  // Exportar os dados do sistema para um arquivo JSON.
+  // Restaura os dados diretamente do Google Drive.
+  async function restaurarGoogleDrive() {
+    if (!Capacitor.isNativePlatform()) {
+      setMessage(
+        'A restauração do Google Drive está disponível no aplicativo Android.'
+      );
+      return;
+    }
+
+    const confirmar = window.confirm(
+      'Atenção! A restauração substituirá TODOS os dados atuais deste aparelho pelos dados encontrados no Google Drive. Deseja continuar?'
+    );
+
+    if (!confirmar) return;
+
+    try {
+      setRestaurandoDrive(true);
+      setMessage('Conectando ao Google Drive...');
+
+      const accessToken = await autorizarGoogleDrive();
+
+      setMessage('Baixando backup do Google Drive...');
+
+      const dados = await baixarBackupGoogleDrive(accessToken);
+
+      if (
+        !dados ||
+        typeof dados !== 'object' ||
+        Array.isArray(dados)
+      ) {
+        throw new Error('O conteúdo do backup é inválido.');
+      }
+
+      setMessage('Aguardando o backup automático...');
+
+      await pausarBackupAutomatico();
+
+      setMessage('Restaurando os dados no aparelho...');
+
+      await importBackup(dados, {
+        notificar: false,
+        preservarFotos: true
+      });
+
+      await refresh();
+
+      setMessage(
+        'Dados restaurados com sucesso do Google Drive!'
+      );
+
+    } catch (error) {
+      setMessage(
+        'Não foi possível restaurar o backup: ' + error.message
+      );
+    } finally {
+      retomarBackupAutomatico();
+      setRestaurandoDrive(false);
+    }
+  }
+
+  // Exporta os dados para um arquivo JSON.
   async function download() {
     try {
       const json = JSON.stringify(
@@ -77,12 +245,12 @@ export default function Backup() {
       setMessage(
         'Backup gerado. Guarde o arquivo em local seguro.'
       );
-    } catch (e) {
-      setMessage(e.message);
+    } catch (error) {
+      setMessage(error.message);
     }
   }
 
-  // Restaurar os dados a partir de um arquivo JSON.
+  // Restaura os dados de um arquivo JSON.
   async function restore(e) {
     const file = e.target.files?.[0];
 
@@ -100,15 +268,48 @@ export default function Backup() {
     try {
       const json = JSON.parse(await file.text());
 
-      await importBackup(json);
+      await importBackup(json, {
+        notificar: false
+      });
+
       await refresh();
 
       setMessage('Backup restaurado.');
-    } catch (err) {
-      setMessage('Erro: ' + err.message);
+    } catch (error) {
+      setMessage('Erro: ' + error.message);
     }
 
     e.target.value = '';
+  }
+
+  // Formata a data do último backup.
+  function formatarData(data) {
+    if (!data) return 'Nenhum backup realizado';
+
+    return new Date(data).toLocaleString('pt-BR');
+  }
+
+  // Descrição do estado atual.
+  function descricaoStatus() {
+    switch (status) {
+      case 'pendente':
+        return 'Backup aguardando envio';
+
+      case 'enviando':
+        return 'Enviando dados para o Google Drive...';
+
+      case 'sincronizado':
+        return 'Dados sincronizados';
+
+      case 'sem-internet':
+        return 'Sem internet. Backup aguardando conexão';
+
+      case 'erro':
+        return 'Erro no backup automático';
+
+      default:
+        return 'Backup automático desativado';
+    }
   }
 
   return (
@@ -122,24 +323,76 @@ export default function Backup() {
         </div>
       </header>
 
-      {/* Backup online no Google Drive */}
+      {/* Backup online */}
       <section className="panel">
         <h2>Backup online</h2>
 
         <p>
-          Autorize o acesso à sua conta Google para preparar
-          o backup automático no seu Google Drive.
+          Mantenha uma cópia dos seus dados no seu Google Drive.
         </p>
 
         <button
           className="primary"
           onClick={connectGoogleDrive}
-          disabled={authLoading}
+          disabled={authLoading || restaurandoDrive}
         >
           {authLoading
-            ? 'Aguardando autorização...'
-            : 'Conectar ao Google Drive'}
+            ? 'Realizando backup...'
+            : 'Fazer backup agora'}
         </button>
+
+        <hr />
+
+        <h3>Backup automático</h3>
+
+        <p>
+          Quando ativado, o aplicativo envia automaticamente
+          as alterações dos seus cadastros para o Google Drive.
+        </p>
+
+        <button
+          className="primary"
+          onClick={alterarBackupAutomatico}
+          disabled={authLoading || restaurandoDrive}
+        >
+          {automaticoAtivo
+            ? 'Desativar backup automático'
+            : 'Ativar backup automático'}
+        </button>
+
+        <p role="status">
+          <strong>Situação:</strong> {descricaoStatus()}
+        </p>
+
+        <p>
+          <strong>Último backup:</strong>{' '}
+          {formatarData(ultimoBackup)}
+        </p>
+      </section>
+
+      {/* Restauração pelo Google Drive */}
+      <section className="panel">
+        <h2>Restaurar do Google Drive</h2>
+
+        <p>
+          Recupere seus cadastros usando a cópia armazenada
+          na sua conta Google.
+        </p>
+
+        <button
+          className="primary"
+          onClick={restaurarGoogleDrive}
+          disabled={restaurandoDrive || authLoading}
+        >
+          {restaurandoDrive
+            ? 'Restaurando dados...'
+            : 'Restaurar backup do Google Drive'}
+        </button>
+
+        <p>
+          Atenção: essa operação substitui todos os dados
+          atuais deste aparelho.
+        </p>
       </section>
 
       {/* Exportação manual */}
@@ -147,7 +400,7 @@ export default function Backup() {
         <h2>Exportar dados</h2>
 
         <p>
-          Salve uma cópia JSON fora do navegador.
+          Salve uma cópia JSON fora do aplicativo.
         </p>
 
         <button
