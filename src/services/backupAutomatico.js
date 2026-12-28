@@ -158,7 +158,7 @@ async function executarBackup() {
       informarStatus('pendente');
     }
 
-    } catch (error) {9
+  } catch (error) {
     falhou = true;
     tentativasFalha++;
 
@@ -320,15 +320,33 @@ export async function pausarBackupAutomatico() {
 }
 
 // Retoma o serviço após a restauração.
-export function retomarBackupAutomatico() {
+export function retomarBackupAutomatico(options = {}) {
   backupPausado = false;
 
   if (
+    options.agendar !== false &&
     lerPreferencia(CHAVE_ATIVO) === 'true' &&
     lerPreferencia(CHAVE_PENDENTE) === 'true'
   ) {
     agendarBackup();
   }
+}
+
+// Registra que o aparelho acabou de receber a cópia que está no Drive.
+export function registrarRestauracaoConcluida(dataBackup) {
+  salvarPreferencia(CHAVE_PENDENTE, 'false');
+  revisao++;
+  tentativasFalha = 0;
+
+  if (dataBackup && !Number.isNaN(Date.parse(dataBackup))) {
+    salvarPreferencia(CHAVE_ULTIMO_BACKUP, dataBackup);
+  }
+
+  informarStatus(
+    lerPreferencia(CHAVE_ATIVO) === 'true'
+      ? 'sincronizado'
+      : 'desativado'
+  );
 }
 
 // Remove os observadores do serviço.

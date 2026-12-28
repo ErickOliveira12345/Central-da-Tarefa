@@ -315,12 +315,34 @@ export async function importBackup(data, options = {}) {
     throw new Error('Formato de backup desconhecido.');
   }
 
-  // Mantém a validação das tabelas essenciais do sistema.
+  // As tabelas essenciais precisam existir como arrays.
   if (
     !['clientes', 'servicos', 'ordens', 'lancamentos']
       .every(store => Array.isArray(incoming[store]))
   ) {
-    throw new Error('Backup incompleto ou inválido.');
+    throw new Error('Backup incompleto ou inválido: faltam tabelas essenciais.');
+  }
+
+  // Backups do Google Drive precisam conter todas as tabelas de dados
+  // previstas no formato atual (a tabela de fotos é intencionalmente omitida).
+  if (options.exigirTodasTabelas === true) {
+    const tabelasObrigatorias = STORES.filter(
+      store => store !== 'fotosServicosExecutados'
+    );
+
+    if (!tabelasObrigatorias.every(store => Array.isArray(incoming[store]))) {
+      throw new Error('O backup do Google Drive está incompleto: faltam tabelas de dados.');
+    }
+  }
+
+  // Se uma tabela conhecida estiver presente, ela também precisa ser um array.
+  for (const store of STORES) {
+    if (
+      Object.prototype.hasOwnProperty.call(incoming, store) &&
+      !Array.isArray(incoming[store])
+    ) {
+      throw new Error(`Backup inválido: a tabela ${store} não contém uma lista de registros.`);
+    }
   }
 
   // Tabelas ausentes em backups antigos começam vazias.
@@ -332,6 +354,35 @@ export async function importBackup(data, options = {}) {
         : []
     ])
   );
+
+  // Impede que um backup remoto vazio apague dados locais existentes.
+  // A proteção é aplicada somente quando solicitada (restauração do Drive),
+  // permitindo importar intencionalmente um JSON local vazio.
+  if (options.protegerContraBackupVazio === true) {
+    const storesDeDados = STORES.filter(
+      store => store !== 'fotosServicosExecutados'
+    );
+    const quantidadeRecebida = storesDeDados.reduce(
+      (total, store) => total + valid[store].length,
+      0
+    );
+
+    if (quantidadeRecebida === 0) {
+      const atuais = await Promise.all(
+        storesDeDados.map(store => all(store))
+      );
+      const quantidadeAtual = atuais.reduce(
+        (total, registros) => total + registros.length,
+        0
+      );
+
+      if (quantidadeAtual > 0) {
+        throw new Error(
+          'O backup do Google Drive está vazio. A restauração foi cancelada para proteger os dados que já existem neste aparelho.'
+        );
+      }
+    }
+  }
 
   // Reconstrói os Blobs das fotos.
   valid.fotosServicosExecutados = valid.fotosServicosExecutados.map(

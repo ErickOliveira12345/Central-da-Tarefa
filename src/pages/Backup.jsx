@@ -10,10 +10,17 @@ import { useData } from '../context/DataContext';
 import { Capacitor } from '@capacitor/core';
 
 import {
+  autorizarGoogleDrive,
+  salvarBackupGoogleDrive,
+  baixarBackupGoogleDrive
+} from '../services/googleDrive';
+
+import {
   ativarBackupAutomatico,
   desativarBackupAutomatico,
   pausarBackupAutomatico,
-  retomarBackupAutomatico
+  retomarBackupAutomatico,
+  registrarRestauracaoConcluida
 } from '../services/backupAutomatico';
 
 const CHAVE_ATIVO =
@@ -164,44 +171,58 @@ export default function Backup() {
     }
 
     const confirmar = window.confirm(
-      'Atenção! A restauração substituirá TODOS os dados atuais deste aparelho pelos dados encontrados no Google Drive. Deseja continuar?'
+      'Atenção! A restauração substituirá os dados atuais deste aparelho pelos dados encontrados no Google Drive. As fotos armazenadas localmente serão preservadas. Deseja continuar?'
     );
 
     if (!confirmar) return;
 
+    let backupPausadoComSucesso = false;
+    let restauracaoConcluida = false;
+
     try {
       setRestaurandoDrive(true);
-      setMessage('Conectando ao Google Drive...');
+      setMessage('Pausando o backup automático para proteger os dados...');
 
+      await pausarBackupAutomatico();
+      backupPausadoComSucesso = true;
+
+      setMessage('Conectando ao Google Drive...');
       const accessToken = await autorizarGoogleDrive();
 
       setMessage('Baixando backup do Google Drive...');
-
       const dados = await baixarBackupGoogleDrive(accessToken);
 
       if (
         !dados ||
         typeof dados !== 'object' ||
-        Array.isArray(dados)
+        Array.isArray(dados) ||
+        !dados.stores ||
+        typeof dados.stores !== 'object' ||
+        Array.isArray(dados.stores)
       ) {
-        throw new Error('O conteúdo do backup é inválido.');
+        throw new Error('O conteúdo do backup não possui uma estrutura válida.');
       }
 
-      setMessage('Aguardando o backup automático...');
-
-      await pausarBackupAutomatico();
-
-      setMessage('Restaurando os dados no aparelho...');
-
+      setMessage('Validando e restaurando os dados no aparelho...');
       await importBackup(dados, {
         notificar: false,
-        preservarFotos: true
+        preservarFotos: true,
+        protegerContraBackupVazio: true,
+        exigirTodasTabelas: true
       });
 
       await refresh();
+      const dataBackupValida =
+        dados.exportadoEm && !Number.isNaN(Date.parse(dados.exportadoEm))
+          ? dados.exportadoEm
+          : localStorage.getItem(CHAVE_ULTIMO_BACKUP);
 
+      registrarRestauracaoConcluida(dataBackupValida);
+      restauracaoConcluida = true;
+      setUltimoBackup(dataBackupValida);
+      setStatus(automaticoAtivo ? 'sincronizado' : 'desativado');
       setMessage(
-        'Dados restaurados com sucesso do Google Drive!'
+        'Dados restaurados com sucesso do Google Drive! As fotos locais foram preservadas.'
       );
 
     } catch (error) {
@@ -209,7 +230,11 @@ export default function Backup() {
         'Não foi possível restaurar o backup: ' + error.message
       );
     } finally {
-      retomarBackupAutomatico();
+      if (backupPausadoComSucesso) {
+        // Em caso de falha, não dispara imediatamente um envio pendente.
+        // O usuário pode corrigir a situação antes de uma nova sincronização.
+        retomarBackupAutomatico({ agendar: restauracaoConcluida });
+      }
       setRestaurandoDrive(false);
     }
   }
@@ -234,7 +259,7 @@ export default function Backup() {
       a.href = url;
 
       a.download =
-        'gerencial-backup-' +
+        'central-da-tarefa-backup-'
         new Date().toISOString().slice(0, 10) +
         '.json';
 
