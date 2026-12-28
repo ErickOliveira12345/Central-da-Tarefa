@@ -1,6 +1,5 @@
-
-
 import { jsPDF } from 'jspdf';
+import { salvarPdf } from './salvarPdf';
 
 async function carregarLogo() {
   const url = `${import.meta.env.BASE_URL}icon-central-da-tarefa-192.jpg`;
@@ -352,7 +351,8 @@ export async function imprimirPlanilha(planilha) {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9_-]/g, '-');
 
-  doc.save(
+  await salvarPdf(
+    doc,
     `planilha-${nomeArquivo || 'sem-nome'}.pdf`
   );
 }

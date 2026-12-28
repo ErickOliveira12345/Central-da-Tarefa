@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { salvarPdf } from './salvarPdf';
 
 const moeda = valor =>
   Number(valor || 0).toLocaleString('pt-BR', {
@@ -377,5 +378,5 @@ export async function baixarOrdemPdf(ordem, clientes = []) {
     ordem.id || 'sem-numero'
   ).replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf`;
 
-  doc.save(nomeArquivo);
+  await salvarPdf(doc, nomeArquivo);
 }
