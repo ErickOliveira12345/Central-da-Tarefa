@@ -530,10 +530,6 @@ if (store === 'servicos') {
                           </button>
                         )}
 
-                        <button onClick={() => start(row)}>
-                          Editar
-                        </button>
-
                         {onDownloadPdf && (
                           <button
                             type="button"
@@ -551,10 +547,32 @@ if (store === 'servicos') {
                         )}
 
                         <button
+                          type="button"
+                          title="Editar"
+                          aria-label="Editar"
+                          onClick={() => start(row)}
+                        >
+                          <img
+                            src="./icons/editar.png"
+                            alt=""
+                            width="20"
+                            height="20"
+                          />
+                        </button>
+
+                        <button
+                          type="button"
                           className="danger"
+                          title="Excluir"
+                          aria-label="Excluir"
                           onClick={() => del(row.id)}
                         >
-                          Excluir
+                          <img
+                            src="./icons/excluir.png"
+                            alt=""
+                            width="20"
+                            height="20"
+                          />
                         </button>
                         
                         {store === 'ordens' && (

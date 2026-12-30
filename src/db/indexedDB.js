@@ -1,6 +1,6 @@
 
 const NAME = 'central-da-tarefa';
-const VERSION = 5;
+const VERSION = 6;
 
 export const STORES = [
   'clientes',
@@ -14,7 +14,8 @@ export const STORES = [
   'planilhas',
   'lixeira',
   'servicosExecutados',
-  'fotosServicosExecutados'
+  'fotosServicosExecutados',
+  'configuracoes'
 ];
 
 // Avisa o aplicativo quando os dados locais são alterados.
@@ -327,7 +328,9 @@ export async function importBackup(data, options = {}) {
   // previstas no formato atual (a tabela de fotos é intencionalmente omitida).
   if (options.exigirTodasTabelas === true) {
     const tabelasObrigatorias = STORES.filter(
-      store => store !== 'fotosServicosExecutados'
+      store =>
+        store !== 'fotosServicosExecutados' &&
+        store !== 'configuracoes'
     );
 
     if (!tabelasObrigatorias.every(store => Array.isArray(incoming[store]))) {
@@ -354,6 +357,12 @@ export async function importBackup(data, options = {}) {
         : []
     ])
   );
+
+  // Preserva as configurações locais quando o backup
+  // foi criado antes da inclusão dessa tabela.
+  if (!Array.isArray(incoming.configuracoes)) {
+    valid.configuracoes = await all('configuracoes');
+  }
 
   // Impede que um backup remoto vazio apague dados locais existentes.
   // A proteção é aplicada somente quando solicitada (restauração do Drive),

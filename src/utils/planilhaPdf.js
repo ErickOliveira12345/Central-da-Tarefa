@@ -1,12 +1,13 @@
 import { jsPDF } from 'jspdf';
 import { salvarPdf } from './salvarPdf';
+import { buscarConfiguracoes } from '../services/configuracoes';
 
-async function carregarLogo() {
+async function carregarLogoPadrao() {
   const url = `${import.meta.env.BASE_URL}icon-central-da-tarefa-192.jpg`;
   const resposta = await fetch(url);
 
   if (!resposta.ok) {
-    throw new Error('Não foi possível carregar a logo.');
+    throw new Error('Não foi possível carregar a logo padrão.');
   }
 
   const blob = await resposta.blob();
@@ -17,6 +18,10 @@ async function carregarLogo() {
     reader.onerror = reject;
     reader.readAsDataURL(blob);
   });
+}
+
+function identificarFormatoLogo(logo) {
+  return logo.startsWith('data:image/png') ? 'PNG' : 'JPEG';
 }
 
 export async function imprimirPlanilha(planilha) {
@@ -47,51 +52,111 @@ export async function imprimirPlanilha(planilha) {
   const alturaCabecalho = 10;
   const alturaUtilPagina = alturaPagina - 15;
 
-  // CABEÇALHO DO DOCUMENTO
+  // CABEÇALHO DINÂMICO DO PRESTADOR DE SERVIÇO
+  let configuracoes = {};
+
+  try {
+    configuracoes = await buscarConfiguracoes();
+  } catch (erro) {
+    console.warn('Não foi possível carregar as configurações:', erro);
+  }
+
+  const nomePrestador =
+    configuracoes.nome?.trim() || 'Central da Tarefa';
+
+  const informacoesPrestador = [
+    configuracoes.telefone?.trim()
+      ? `Telefone: ${configuracoes.telefone.trim()}`
+      : '',
+    configuracoes.email?.trim()
+      ? `E-mail: ${configuracoes.email.trim()}`
+      : '',
+    configuracoes.endereco?.trim()
+      ? `Endereço: ${configuracoes.endereco.trim()}`
+      : ''
+  ].filter(Boolean);
+
+  // Nome do prestador
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
   doc.setTextColor(20, 35, 63);
-  doc.text('Central da Tarefa', margem, 18);
 
+  const linhasNomePrestador = doc.splitTextToSize(
+    nomePrestador,
+    105
+  );
+
+  let yCabecalho = 15;
+
+  doc.text(linhasNomePrestador, margem, yCabecalho);
+
+  yCabecalho += linhasNomePrestador.length * 7;
+
+  // Informações do prestador
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
+  doc.setFontSize(9);
   doc.setTextColor(90, 100, 115);
-  doc.text('Telefone: (00)000000000', margem, 24);
 
+  informacoesPrestador.forEach(informacao => {
+    const linhas = doc.splitTextToSize(informacao, 105);
+
+    doc.text(linhas, margem, yCabecalho);
+
+    yCabecalho += linhas.length * 4 + 1;
+  });
+
+  // Logotipo personalizado ou logo padrão
+  try {
+    let logo = configuracoes.logo;
+
+    if (!logo) {
+      logo = await carregarLogoPadrao();
+    }
+
+    if (logo) {
+      doc.addImage(
+        logo,
+        identificarFormatoLogo(logo),
+        150,
+        7,
+        40,
+        40
+      );
+    }
+  } catch (erro) {
+    console.warn('PDF gerado sem logo:', erro);
+  }
+
+  // Linha divisória abaixo do cabeçalho
+  // A logo termina em 47 mm.
+  let y = yCabecalho + 3;
+
+  // NOME DA PLANILHA
+  doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
   doc.setTextColor(20, 35, 63);
 
   const nomeLinhas = doc.splitTextToSize(
     nome,
-    largura - 95
+    larguraUtil
   );
 
-  doc.text(nomeLinhas, margem, 33);
+  doc.text(nomeLinhas, margem, y);
 
+  y += nomeLinhas.length * 5;
+
+  // DATA DE IMPRESSÃO
+  doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(90, 100, 115);
-  doc.text(`Data de impressão: ${dataImpressao}`, margem, 41);
 
-  // LOGO À DIREITA
-  try {
-    const logo = await carregarLogo();
+  doc.text(
+    `Data de impressão: ${dataImpressao}`,
+    margem,
+    y
+  );
 
-    doc.addImage(
-      logo,
-      'PNG',
-      largura - 65,
-      8,
-      50,
-      25
-    );
-  } catch (erro) {
-    console.warn('PDF gerado sem logo:', erro);
-  }
-
-  doc.setDrawColor(160);
-  doc.line(margem, 45, largura - margem, 45);
-
-  let y = 51;
+  y += 5;
 
   if (!colunas.length) {
     doc.setFont('helvetica', 'normal');

@@ -354,22 +354,35 @@ export default function Page() {
                   <tr>
                     {sheet.colunas.map(c => (
                       <th key={c.id}>
-                        {c.nome}{' '}
-
+                        <div>
+                          {c.nome}{' '}
+                        </div>
                         <button
+                        style={{background: '#ffffff',
+                            borderRadius:'7px',
+                            width:'25px',
+                            height:'25px',
+                            padding: '1px 0 0 0'
+                          }}
                           type="button"
                           title="Renomear coluna"
                           onClick={() => renomearColuna(c)}
                         >
-                          ✎
+                          <img src="./icons/editar.png" alt="" width="16" height="16"/>
                         </button>
 
                         <button
+                          style={{background: '#ffffff',
+                            borderRadius:'7px',
+                            width:'25px',
+                            height:'25px',
+                            padding: '1px 0 0 0'
+                          }}
                           type="button"
                           title="Excluir coluna"
                           onClick={() => excluirColuna(c)}
                         >
-                          ×
+                          <img src="./icons/excluir.png" alt="" width="16" height="16"/>
                         </button>
                       </th>
                     ))}
@@ -407,11 +420,18 @@ export default function Page() {
 
                       <td>
                         <button
+                          style={{background: '#ffffff',
+                            borderRadius:'7px',
+                            width:'25px',
+                            height:'25px',
+                            padding: '1px 0 0 0'
+                          }}
                           type="button"
                           onClick={() => excluirLinha(r)}
                         >
-                          Excluir
+                          <img src="./icons/excluir.png" alt="" width="16" height="16"/>
                         </button>
+
                       </td>
                     </tr>
                   ))}

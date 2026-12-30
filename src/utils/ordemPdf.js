@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { salvarPdf } from './salvarPdf';
+import { buscarConfiguracoes } from '../services/configuracoes';
 
 const moeda = valor =>
   Number(valor || 0).toLocaleString('pt-BR', {
@@ -16,13 +17,13 @@ const formatarData = data => {
 };
 
 
-async function carregarLogo() {
+async function carregarLogoPadrao() {
   const url = `${import.meta.env.BASE_URL}icon-central-da-tarefa-192.jpg`;
 
   const resposta = await fetch(url);
 
   if (!resposta.ok) {
-    throw new Error('Não foi possível carregar a logo.');
+    throw new Error('Não foi possível carregar a logo padrão.');
   }
 
   const blob = await resposta.blob();
@@ -33,6 +34,12 @@ async function carregarLogo() {
     reader.onerror = reject;
     reader.readAsDataURL(blob);
   });
+}
+
+function identificarFormatoLogo(logo) {
+  return logo.startsWith('data:image/png')
+    ? 'PNG'
+    : 'JPEG';
 }
 
 
@@ -68,50 +75,92 @@ export async function baixarOrdemPdf(ordem, clientes = []) {
 
   
 
-  // CABEÇALHO COM LOGO À DIREITA
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(18);
-  doc.setTextColor(20, 35, 63);
-  doc.text('Central da Tarefa', margem, 15);
+  // CABEÇALHO DINÂMICO DO PRESTADOR DE SERVIÇO
+let configuracoes = {};
 
-  // Telefone abaixo do nome
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.setTextColor(90, 100, 115);
-  doc.text('Telefone: (00)000000000', margem, 22);
+try {
+  configuracoes = await buscarConfiguracoes();
+} catch (erro) {
+  console.warn('Não foi possível carregar as configurações:', erro);
+}
 
-  // Título da Ordem de Serviço
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.setTextColor(20, 35, 63);
-  doc.text('ORDEM DE SERVIÇO', margem, 30);
+const nomePrestador =
+  configuracoes.nome?.trim() || 'Central da Tarefa';
 
-  // Data de impressão
-  const dataImpressao = new Date().toLocaleString('pt-BR');
+const informacoesPrestador = [
+  configuracoes.telefone?.trim()
+    ? `Telefone: ${configuracoes.telefone.trim()}`
+    : '',
+  configuracoes.email?.trim()
+    ? `E-mail: ${configuracoes.email.trim()}`
+    : '',
+  configuracoes.endereco?.trim()
+    ? `Endereço: ${configuracoes.endereco.trim()}`
+    : ''
+].filter(Boolean);
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(90, 100, 115);
-  doc.text(`Data de impressão: ${dataImpressao}`, margem, 36);
+// Nome do prestador
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(18);
+doc.setTextColor(20, 35, 63);
 
-  // Logo à direita
-  try {
-    const logo = await carregarLogo();
-    doc.addImage(logo, 'PNG', 130, 7, 60, 30);
-  } catch (erro) {
-    console.warn('PDF gerado sem logo:', erro);
+const linhasNome = doc.splitTextToSize(
+  nomePrestador,
+  105
+);
+
+let yCabecalho = 15;
+
+doc.text(linhasNome, margem, yCabecalho);
+
+yCabecalho += linhasNome.length * 7;
+
+// Informações do prestador
+doc.setFont('helvetica', 'normal');
+doc.setFontSize(9);
+doc.setTextColor(90, 100, 115);
+
+informacoesPrestador.forEach(informacao => {
+  const linhas = doc.splitTextToSize(
+    informacao,
+    105
+  );
+
+  doc.text(linhas, margem, yCabecalho);
+
+  yCabecalho += linhas.length * 4 + 1;
+});
+
+// Logotipo personalizado ou logo padrão
+try {
+  let logo = configuracoes.logo;
+
+  if (!logo) {
+    logo = await carregarLogoPadrao();
   }
 
-  // Linha divisória abaixo do cabeçalho
-  y = 42;
+  if (logo) {
+    doc.addImage(
+      logo,
+      identificarFormatoLogo(logo),
+      150,
+      7,
+      40,
+      40
+    );
+  }
+} catch (erro) {
+  console.warn('PDF gerado sem logo:', erro);
+}
 
-  doc.setDrawColor(120);
-  doc.line(margem, y, larguraPagina - margem, y);
-  y += 6;
+// Linha divisória abaixo do cabeçalho
+y = Math.max(yCabecalho + 3, 42);
 
+doc.setDrawColor(120);
+doc.line(margem, y, larguraPagina - margem, y);
 
+y += 6;
 
-  
   const cliente = clientes.find(
     c => c.nome === ordem.cliente
   );
@@ -131,10 +180,10 @@ export async function baixarOrdemPdf(ordem, clientes = []) {
   doc.setTextColor(20, 20, 20);
 
   doc.text('DADOS DO CLIENTE', colunaEsquerda, yEsquerda);
-  doc.text('DADOS DA ORDEM', colunaDireita, yDireita);
+  doc.text('ORDEM DE SERVIÇO', colunaDireita, yDireita);
 
-  yEsquerda += 9;
-  yDireita += 9;
+  yEsquerda += 5;
+  yDireita += 5;
 
   // Função para escrever dentro de cada coluna
   function escreverColuna(texto, x, yAtual, largura) {
@@ -148,7 +197,7 @@ export async function baixarOrdemPdf(ordem, clientes = []) {
 
     doc.text(linhas, x, yAtual);
 
-    return yAtual + linhas.length * 5 + 3;
+    return yAtual + linhas.length * 3 + 2;
   }
 
   // Coluna esquerda: dados do cliente
@@ -189,6 +238,15 @@ export async function baixarOrdemPdf(ordem, clientes = []) {
   // Coluna direita: dados da ordem
   yDireita = escreverColuna(
     `Número: ${ordem.id || '-'}`,
+    colunaDireita,
+    yDireita,
+    larguraColuna
+  );
+
+  const dataImpressao = new Date().toLocaleString('pt-BR');
+
+  yDireita = escreverColuna(
+    `Data de impressão: ${dataImpressao}`,
     colunaDireita,
     yDireita,
     larguraColuna

@@ -20,6 +20,7 @@ import RelatoriosPage from "./modules/relatorios/Page";
 import LembretesPage from "./modules/lembretes/Page";
 import OrdemDetalhe from './pages/OrdemDetalhe';
 import ServicosExecutados from "./pages/ServicosExecutados";
+import ConfiguracoesPage from "./modules/configuracoes/Page";
 
 export default function App() {
   return (
@@ -103,6 +104,12 @@ export default function App() {
           <Route
             path="backup"
             element={<Backup />}
+          />
+
+          {/* Configurações */}
+          <Route
+            path="configuracoes"
+            element={<ConfiguracoesPage />}
           />
 
           {/* Detalhes da ordem de serviço */}

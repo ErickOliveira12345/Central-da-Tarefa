@@ -22,7 +22,8 @@ import {
   Package,
   Table2,
   ChartNoAxesCombined,
-  Bell
+  Bell,
+  Settings
 } from 'lucide-react';
 
 const links = [
@@ -38,6 +39,7 @@ const links = [
   ['/relatorios', 'Relatórios', ChartNoAxesCombined],
   ['/lembretes', 'Lembretes', Bell],
   ['/servicos-executados', 'Serviços Executados', ClipboardCheck],
+  ['/configuracoes', 'Configurações', Settings],
   ['/backup', 'Backup', DatabaseBackup]
 ];
 

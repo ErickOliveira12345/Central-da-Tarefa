@@ -85,7 +85,8 @@ export default function Dashboard() {
                 <thead>
                   <tr>
                     <th>Cliente</th>
-                    <th>Serviço</th>
+                    <th>Data</th>
+                    {/* <th>Serviço</th> */}
                     <th>Status</th>
                     <th>Valor</th>
                   </tr>
@@ -98,7 +99,8 @@ export default function Dashboard() {
                     .map(o => (
                       <tr key={o.id}>
                         <td>{o.cliente}</td>
-                        <td>{o.servico}</td>
+                        <td>{o.data}</td>
+                        {/* <td>{o.servico}</td> */}
                         <td>{o.status}</td>
                         <td>{money(Number(o.valor) || 0)}</td>
                       </tr>
